@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Lumen Keep — a lighthouse arcade defence</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #04101d; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #game { display: block; background: #04101d; cursor: crosshair; touch-action: none; }
+  /* Read aloud, never shown: the status line screen readers announce. */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720" aria-label="Lumen Keep: aim the lighthouse beam with the mouse, hold click to shine it, sink the ships before they ram the keep"></canvas>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script src="./src/config.js"></script>
+<script src="./src/random.js"></script>
+<script src="./src/audio.js"></script>
+<script src="./src/input.js"></script>
+<script src="./src/world.js"></script>
+<script src="./src/render.js"></script>
+<script src="./src/shots.js"></script>
+<script src="./src/main.js"></script>
+</body>
+</html>
