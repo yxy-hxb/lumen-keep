@@ -143,6 +143,9 @@
         announce(st.lives === 1 ? 'Ram! One life left.' : 'Ram! ' + st.lives + ' lives left. ' + st.deathCause + '.');
       }
       if (events & global.LUMEN_WORLD.EVENT_PICKUP) audio.pickup();
+      if (events & global.LUMEN_WORLD.EVENT_POWERUP) audio.powerup();
+      if (events & global.LUMEN_WORLD.EVENT_BOSS) audio.boss();
+      if (events & global.LUMEN_WORLD.EVENT_SHIELD) audio.pickup();
       if (events & global.LUMEN_WORLD.EVENT_OVERHEAT) audio.overheat();
       if (events & global.LUMEN_WORLD.EVENT_OVER) endGame();
     }

@@ -112,6 +112,18 @@
         blip(196, 196, 0.5, 'triangle', 0.2);
         blip(294, 294, 0.5, 'triangle', 0.16, 0.08);
       },
+      /** The flagship's arrival: two low horn blasts, an octave apart. */
+      boss: function () {
+        blip(98, 98, 0.7, 'sawtooth', 0.26);
+        blip(147, 147, 0.7, 'sawtooth', 0.2, 0.12);
+        blip(98, 98, 0.7, 'sawtooth', 0.22, 0.5);
+      },
+      /** A grabbed power-up: a bright three-note chime. */
+      powerup: function () {
+        blip(523, 523, 0.1, 'sine', 0.18);
+        blip(659, 659, 0.1, 'sine', 0.18, 0.08);
+        blip(784, 784, 0.18, 'sine', 0.2, 0.16);
+      },
       gameOver: function () {
         blip(392, 392, 0.4, 'triangle', 0.2);
         blip(311, 311, 0.4, 'triangle', 0.2, 0.35);

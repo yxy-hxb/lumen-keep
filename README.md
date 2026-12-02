@@ -18,6 +18,11 @@ and the game ends when the keep falls.
 - Watch the lamp heat: an overheated lamp goes dark until it cools.
 - You have 3 lives. A ship that rams the keep costs one life and the game
   tells you what hit you. Press R to restart instantly.
+- Every 5th wave a DREADNOUGHT flagship sails in: slow, armoured, shedding
+  drift-motes, worth 300 points and a life back when it sinks.
+- Sunk wraiths and barges sometimes drop a glowing power-up orb — shine the
+  beam on it to grab WIDE beam, FROST, a SHIELD that eats one ram, or DOUBLE
+  score. Splitters burst into three drift-motes when they sink.
 - Score is at the top, lives and heat at the corners, the wave number beside
   the score; the game-over screen shows the final score, the wave reached
   and the ships sunk.

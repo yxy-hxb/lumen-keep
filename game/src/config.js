@@ -15,7 +15,7 @@
     // The light beam: a wedge of light the player aims with the mouse.
     BEAM_LENGTH: 560,
     BEAM_HALF_ANGLE: 0.15,  // radians each side of the aim
-    BEAM_DAMAGE: 3.2,       // hull points per second inside the beam
+    BEAM_DAMAGE: 3.8,       // hull points per second inside the beam
     HEAT_PER_SECOND: 42,    // heat gained while the lamp is lit
     COOL_PER_SECOND: 34,    // heat lost while the lamp is dark
     OVERHEAT_LOCKOUT: 30,   // heat must fall below this to relight after overheat
@@ -34,11 +34,20 @@
       barge:  { speed: 38,  hull: 4, radius: 26, score: 30, color: '#ff7a59', glow: '#d63c1e' },
       wraith: { speed: 58,  hull: 6, radius: 22, score: 60, color: '#b78cff', glow: '#7a3cff' },
       crate:  { speed: 26,  hull: 1, radius: 14, score: 50, color: '#4de3ff', glow: '#0e9fd8' },
+      splitter: { speed: 66, hull: 2, radius: 17, score: 25, color: '#ff9de2', glow: '#d63c9e' },
+      dreadnought: { speed: 22, hull: 30, radius: 54, score: 300, color: '#ff4d6d', glow: '#a3122e' },
     },
 
+    // The flagship: one dreadnought leads every fifth wave, and a sunk
+    // wraith or barge sometimes drops a power-up orb for the beam to grab.
+    DREADNOUGHT_EVERY: 5,
+    DREADNOUGHT_LIFE_BACK: 1,   // a sunk flagship gives a life back
+    POWERUP_DROP_CHANCE: 0.18,
+    SPLITTER_MOTES: 3,          // a sunk splitter bursts into motes
+
     // Waves: count grows, spawn gap shrinks, speed rises a little each wave.
-    WAVE_BASE_COUNT: 9,
-    WAVE_COUNT_PER: 4,
+    WAVE_BASE_COUNT: 11,
+    WAVE_COUNT_PER: 5,
     WAVE_SPAWN_GAP: 0.85,   // seconds between spawns at wave 1
     WAVE_SPAWN_FLOOR: 0.28,
     WAVE_SPEED_PER: 0.045,  // +4.5% speed per wave

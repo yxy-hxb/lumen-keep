@@ -134,7 +134,7 @@
       var ox = CFG.KEEP_X;
       var oy = CFG.BEAM_ORIGIN_Y + 14;
       var a = state.beamAngle;
-      var half = CFG.BEAM_HALF_ANGLE;
+      var half = global.LUMEN_POWERUPS.beamHalfAngle(state);
       var len = CFG.BEAM_LENGTH;
       var g = ctx.createRadialGradient(ox, oy, 10, ox, oy, len);
       g.addColorStop(0, 'rgba(255, 244, 180, 0.7)');
@@ -157,6 +157,11 @@
 
     // ---- ships: each kind has its own bold silhouette ----
     function drawEnemy(e, time) {
+      // The flagship draws itself in world coordinates, not the ship frame.
+      if (e.kind === 'dreadnought') {
+        global.LUMEN_DREADNOUGHT.drawDreadnought(ctx, e, time);
+        return;
+      }
       var def = CFG.KINDS[e.kind];
       var x = e.x;
       var y = e.y;
@@ -261,6 +266,26 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('❄', 0, 1);
+      } else if (e.kind === 'splitter') {
+        // A pink spiked hull that bursts into motes when it sinks.
+        ctx.fillStyle = '#ff9de2';
+        ctx.beginPath();
+        for (var p = 0; p < 8; p += 1) {
+          var pa = (p / 8) * Math.PI * 2 + time * 1.5;
+          var pr = p % 2 === 0 ? e.radius + 6 : e.radius - 2;
+          var px2 = Math.cos(pa) * pr;
+          var py2 = Math.sin(pa) * pr;
+          if (p === 0) ctx.moveTo(px2, py2);
+          else ctx.lineTo(px2, py2);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#d63c9e';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       // Hull pips above armoured ships, and a white flash while being scorched.
@@ -291,6 +316,35 @@
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+    }
+
+    function drawPowerups(state) {
+      for (var i = 0; i < state.powerups.length; i += 1) {
+        var orb = state.powerups[i];
+        var def = global.LUMEN_POWERUPS.POWERUP_TYPES[orb.type];
+        var bob = Math.sin(state.time * 2.5 + orb.wobblePhase) * 3;
+        var pulse = 0.7 + 0.3 * Math.sin(state.time * 5 + orb.wobblePhase);
+        ctx.globalAlpha = Math.min(1, orb.life / 2) * pulse;
+        var glow = ctx.createRadialGradient(orb.x, orb.y + bob, 2, orb.x, orb.y + bob, 34);
+        glow.addColorStop(0, def.glow);
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(orb.x - 34, orb.y + bob - 34, 68, 68);
+        ctx.fillStyle = def.color;
+        ctx.beginPath();
+        ctx.arc(orb.x, orb.y + bob, orb.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#04101d';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        var letter = orb.type === 'wide' ? 'W' : orb.type === 'frost' ? 'F' : orb.type === 'shield' ? 'S' : '2x';
+        ctx.fillText(letter, orb.x, orb.y + bob + 1);
+        ctx.globalAlpha = 1;
+      }
     }
 
     function drawFloats(state) {
@@ -365,6 +419,41 @@
         ctx.fillText('COMBO x' + state.comboMult, W / 2, 112);
       }
 
+      // Active power-up, under the combo: name and seconds left.
+      if (state.power) {
+        var py = state.comboMult >= 2 ? 136 : 112;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(4, 16, 29, 0.55)';
+        roundRect(W / 2 - 110, py - 16, 220, 26, 8);
+        ctx.fill();
+        var pdef = global.LUMEN_POWERUPS.POWERUP_TYPES[state.power.type];
+        ctx.fillStyle = pdef.color;
+        ctx.font = 'bold 15px sans-serif';
+        var ptext = state.power.label;
+        if (state.power.timer > 0) ptext += ' ' + Math.ceil(state.power.timer) + 's';
+        ctx.fillText(ptext, W / 2, py + 3);
+      }
+
+      // The flagship's hull, top centre, while it lives.
+      if (state.boss) {
+        var bw2 = 320;
+        var bx2 = W / 2 - bw2 / 2;
+        var by2 = 168;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ff4d6d';
+        ctx.font = 'bold 15px sans-serif';
+        ctx.fillText('DREADNOUGHT', W / 2, by2 - 8);
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        roundRect(bx2, by2, bw2, 10, 5);
+        ctx.fill();
+        var bossFrac = Math.max(0, state.boss.hull / state.boss.maxHull);
+        ctx.fillStyle = '#ff4d6d';
+        if (bossFrac > 0.01) {
+          roundRect(bx2, by2, Math.max(10, bw2 * bossFrac), 10, 5);
+          ctx.fill();
+        }
+      }
+
       // Heat gauge, bottom centre: label above the bar, never under it.
       var bw = 260;
       var bx = W / 2 - bw / 2;
@@ -419,7 +508,7 @@
 
     function drawTitle(state, best) {
       dim();
-      panel(W / 2, H / 2 - 10, 640, 400);
+      panel(W / 2, H / 2 - 10, 640, 460);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffe98a';
       ctx.font = 'bold 58px sans-serif';
@@ -434,17 +523,23 @@
       ctx.fillStyle = '#ffd94d';
       ctx.font = 'bold 16px sans-serif';
       ctx.fillText('Sink them CLOSE to the keep for x3 points — risk pays.', W / 2, H / 2 + 12);
+      ctx.fillStyle = '#ff9de2';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('Every 5th wave a DREADNOUGHT sails in — sink it for a life back.', W / 2, H / 2 + 38);
+      ctx.fillStyle = '#4de3ff';
+      ctx.font = '16px sans-serif';
+      ctx.fillText('Beam a glowing orb to grab it: WIDE beam, FROST, SHIELD, DOUBLE score.', W / 2, H / 2 + 64);
       ctx.fillStyle = '#8fb8d8';
       ctx.font = '15px sans-serif';
-      ctx.fillText('R restart  •  P pause  •  M mute', W / 2, H / 2 + 48);
+      ctx.fillText('R restart  •  P pause  •  M mute', W / 2, H / 2 + 92);
       if (best > 0) {
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 17px sans-serif';
-        ctx.fillText('BEST SCORE  ' + best, W / 2, H / 2 + 82);
+        ctx.fillText('BEST SCORE  ' + best, W / 2, H / 2 + 120);
       }
       ctx.fillStyle = '#ffe98a';
       ctx.font = 'bold 22px sans-serif';
-      ctx.fillText('— CLICK OR PRESS SPACE TO BEGIN —', W / 2, H / 2 + 128);
+      ctx.fillText('— CLICK OR PRESS SPACE TO BEGIN —', W / 2, H / 2 + 158);
     }
 
     function drawPaused() {
@@ -492,6 +587,7 @@
       drawSea(state.time);
       drawBeam(state);
       for (var i = 0; i < state.enemies.length; i += 1) drawEnemy(state.enemies[i], state.time);
+      drawPowerups(state);
       drawKeep(state.time, state.beamAngle);
       drawParticles(state);
       drawFloats(state);
