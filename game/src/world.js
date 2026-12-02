@@ -18,6 +18,9 @@
   var EVENT_WAVE = 16;     // a new wave begins
   var EVENT_PICKUP = 32;   // coolant crate collected
   var EVENT_OVERHEAT = 64; // the lamp overheated
+  var EVENT_BOSS = 128;      // a dreadnought leads the wave in
+  var EVENT_POWERUP = 256;   // a power-up orb was grabbed
+  var EVENT_SHIELD = 512;    // the shield ate a ram
 
   var KIND_NAMES = {
     skiff: 'a skiff',
@@ -25,6 +28,8 @@
     barge: 'a barge',
     wraith: 'a wraith-ship',
     crate: 'a coolant crate',
+    splitter: 'a splitter',
+    dreadnought: 'the dreadnought',
   };
 
   function createWorld(random) {
@@ -46,6 +51,11 @@
         beamOn: false,
         beamLit: false,
         enemies: [],
+        powerups: [],
+        power: null,
+        shield: false,
+        frozen: 0,
+        boss: null,
         particles: [],
         floats: [],
         spawnQueue: [],
@@ -68,12 +78,16 @@
     function buildWave(n) {
       var list = [];
       var count = CFG.WAVE_BASE_COUNT + CFG.WAVE_COUNT_PER * (n - 1);
+      // A flagship wave is the boss plus a small escort, not a full wave
+      // with a boss on top: the flagship is the fight.
+      if (n % CFG.DREADNOUGHT_EVERY === 0) count = Math.floor(count / 2);
       var i;
       for (i = 0; i < count; i += 1) {
         var roll = random.next();
         if (n >= CFG.WRAITH_FROM_WAVE && roll < 0.10) list.push('wraith');
-        else if (roll < 0.30) list.push('barge');
-        else if (roll < 0.52) list.push('mote');
+        else if (roll < 0.22) list.push('splitter');
+        else if (roll < 0.36) list.push('barge');
+        else if (roll < 0.56) list.push('mote');
         else list.push('skiff');
       }
       // Motes travel in packs of three: expand each mote entry into a pack.
@@ -84,6 +98,8 @@
       }
       // One coolant crate per wave, tucked in the middle of the list.
       expanded.splice(Math.floor(expanded.length / 2), 0, 'crate');
+      // Every fifth wave, the flagship leads the attack in first.
+      if (n % CFG.DREADNOUGHT_EVERY === 0) expanded.unshift('dreadnought');
       // Shuffle the queue so the wave never feels scripted.
       for (i = expanded.length - 1; i > 0; i -= 1) {
         var j = Math.floor(random.next() * (i + 1));
@@ -114,6 +130,11 @@
     }
 
     function spawnEnemy(kind) {
+      if (kind === 'dreadnought') {
+        var boss = global.LUMEN_DREADNOUGHT.spawnDreadnought(state, random, spawnPoint);
+        state.boss = boss;
+        return boss;
+      }
       var def = CFG.KINDS[kind];
       var p = spawnPoint();
       var speed = def.speed * (1 + CFG.WAVE_SPEED_PER * (state.wave - 1));
@@ -172,19 +193,61 @@
       state.combo += 1;
       state.comboTimer = CFG.COMBO_WINDOW;
       state.comboMult = Math.min(1 + Math.floor(state.combo / 3), CFG.COMBO_MAX);
-      var award = def.score * mult * state.comboMult;
+      var award = def.score * mult * state.comboMult * global.LUMEN_POWERUPS.scoreMult(state);
       state.score += award;
       state.kills += 1;
       var label = rangeLabel(dist);
       addFloat(enemy.x, enemy.y - 18, '+' + award + (label ? ' ' + label : ''), mult >= 3 ? '#ffd94d' : '#ffffff');
       if (state.comboMult >= 2) addFloat(enemy.x, enemy.y + 8, 'COMBO x' + state.comboMult, '#4de3ff');
       burst(enemy.x, enemy.y, def.glow, enemy.kind === 'barge' || enemy.kind === 'wraith' ? 26 : 14, 170);
+      if (enemy.kind === 'dreadnought') {
+        state.boss = null;
+        state.lives = Math.min(CFG.MAX_LIVES, state.lives + CFG.DREADNOUGHT_LIFE_BACK);
+        state.banner = 'DREADNOUGHT SUNK! +1 LIFE';
+        state.bannerTimer = 2.5;
+        burst(enemy.x, enemy.y, '#ff4d6d', 46, 320);
+        burst(enemy.x, enemy.y, '#ffd94d', 30, 240);
+        global.LUMEN_POWERUPS.dropPowerup(state, enemy.x, enemy.y, random);
+      } else if (enemy.kind === 'splitter') {
+        // A splitter bursts into motes: one kill becomes three targets.
+        for (var m = 0; m < CFG.SPLITTER_MOTES; m += 1) {
+          var moteDef = CFG.KINDS.mote;
+          state.enemies.push({
+            kind: 'mote',
+            x: enemy.x + random.range(-24, 24),
+            y: enemy.y + random.range(-24, 24),
+            hull: moteDef.hull,
+            maxHull: moteDef.hull,
+            radius: moteDef.radius,
+            speed: moteDef.speed * random.range(0.9, 1.1),
+            wobble: random.range(0.05, 0.22),
+            wobblePhase: random.range(0, Math.PI * 2),
+            flash: 0,
+            sink: 0,
+            born: state.time,
+          });
+        }
+      } else if ((enemy.kind === 'wraith' || enemy.kind === 'barge') && random.next() < CFG.POWERUP_DROP_CHANCE) {
+        global.LUMEN_POWERUPS.dropPowerup(state, enemy.x, enemy.y, random);
+        addFloat(enemy.x, enemy.y - 40, 'POWER-UP!', '#4de3ff');
+      }
       state.enemies.splice(index, 1);
       return award;
     }
 
     function ramKeep(enemy, index) {
       state.enemies.splice(index, 1);
+      if (enemy.kind === 'dreadnought') state.boss = null;
+      if (state.shield) {
+        state.shield = false;
+        state.power = null;
+        state.shake = CFG.SHAKE_MAX;
+        state.deathCause = KIND_NAMES[enemy.kind] + ' broke the shield';
+        state.deathKind = enemy.kind;
+        burst(CFG.KEEP_X, CFG.KEEP_Y, '#ffd94d', 30, 260);
+        addFloat(CFG.KEEP_X, CFG.KEEP_Y - 70, 'SHIELD HELD!', '#ffd94d');
+        return EVENT_SHIELD;
+      }
       state.lives -= 1;
       state.combo = 0;
       state.comboMult = 1;
@@ -241,6 +304,27 @@
         if (state.comboTimer <= 0) { state.combo = 0; state.comboMult = 1; }
       }
 
+      // Power-up timers tick down, and orbs drift at the keep, fading out.
+      global.LUMEN_POWERUPS.updatePowerups(state, dt);
+      for (var o = state.powerups.length - 1; o >= 0; o -= 1) {
+        var orb = state.powerups[o];
+        orb.life -= dt;
+        var odx = CFG.KEEP_X - orb.x;
+        var ody = CFG.KEEP_Y - orb.y;
+        var od = Math.sqrt(odx * odx + ody * ody) || 1;
+        orb.x += (odx / od) * orb.speed * dt;
+        orb.y += (ody / od) * orb.speed * dt;
+        if (orb.life <= 0) { state.powerups.splice(o, 1); continue; }
+        if (state.beamLit && global.LUMEN_POWERUPS.beamHitsOrb(state, orb)) {
+          var got = global.LUMEN_POWERUPS.collectPowerup(state, orb);
+          state.score += 25;
+          addFloat(orb.x, orb.y - 18, got + '!', '#4de3ff');
+          burst(orb.x, orb.y, '#4de3ff', 16, 140);
+          state.powerups.splice(o, 1);
+          events |= EVENT_POWERUP;
+        }
+      }
+
       // Spawning and the breather between waves.
       if (!demo && !state.over) {
         if (state.waveState === 'breather') {
@@ -249,7 +333,12 @@
         } else if (state.waveState === 'spawning') {
           state.spawnTimer -= dt;
           if (state.spawnTimer <= 0 && state.spawnQueue.length > 0) {
-            spawnEnemy(state.spawnQueue.shift());
+            var spawned = spawnEnemy(state.spawnQueue.shift());
+            if (spawned.kind === 'dreadnought') {
+              state.banner = 'DREADNOUGHT APPROACHES';
+              state.bannerTimer = 2.5;
+              events |= EVENT_BOSS;
+            }
             var gap = Math.max(CFG.WAVE_SPAWN_FLOOR, CFG.WAVE_SPAWN_GAP - state.wave * 0.07);
             state.spawnTimer = gap * random.range(0.7, 1.3);
           }
@@ -270,20 +359,24 @@
       }
 
       // Move the ships: straight at the keep, with a slow weave.
+      // FROST holds the whole sea still; the flagship sheds motes as it crawls.
       var ox = CFG.KEEP_X;
       var oy = CFG.BEAM_ORIGIN_Y;
       for (var i = state.enemies.length - 1; i >= 0; i -= 1) {
         var e = state.enemies[i];
+        if (e.kind === 'dreadnought') global.LUMEN_DREADNOUGHT.dreadnoughtTick(e, state, dt, random);
         var dx = CFG.KEEP_X - e.x;
         var dy = CFG.KEEP_Y - e.y;
         var d = Math.sqrt(dx * dx + dy * dy) || 1;
-        var wob = Math.sin(state.time * 1.6 + e.wobblePhase) * e.wobble;
-        var nx = dx / d;
-        var ny = dy / d;
-        var px = -ny * wob;
-        var py = nx * wob;
-        e.x += (nx + px) * e.speed * dt;
-        e.y += (ny + py) * e.speed * dt;
+        if (state.frozen <= 0) {
+          var wob = Math.sin(state.time * 1.6 + e.wobblePhase) * e.wobble;
+          var nx = dx / d;
+          var ny = dy / d;
+          var px = -ny * wob;
+          var py = nx * wob;
+          e.x += (nx + px) * e.speed * dt;
+          e.y += (ny + py) * e.speed * dt;
+        }
         if (e.flash > 0) e.flash -= dt;
 
         var keepDist = distance(e.x, e.y, CFG.KEEP_X, CFG.KEEP_Y);
@@ -296,6 +389,7 @@
         }
 
         // The beam: ships inside the wedge take damage every step.
+        // WIDE doubles the wedge; a scorched hull throws sparks.
         if (state.beamLit) {
           var bdx = e.x - ox;
           var bdy = e.y - oy;
@@ -303,11 +397,20 @@
           if (bdist < CFG.BEAM_LENGTH + e.radius) {
             var ang = Math.atan2(bdy, bdx);
             var spread = Math.abs(angleDelta(state.beamAngle, ang));
-            var allowed = CFG.BEAM_HALF_ANGLE + Math.asin(Math.min(1, e.radius / Math.max(1, bdist)));
+            var allowed = global.LUMEN_POWERUPS.beamHalfAngle(state) + Math.asin(Math.min(1, e.radius / Math.max(1, bdist)));
             if (spread < allowed) {
               e.hull -= CFG.BEAM_DAMAGE * dt;
               e.flash = 0.08;
               events |= EVENT_HIT;
+              if (random.next() < dt * 24) {
+                state.particles.push({
+                  x: e.x + random.range(-e.radius, e.radius),
+                  y: e.y + random.range(-e.radius, e.radius),
+                  vx: random.range(-60, 60), vy: random.range(-90, -20),
+                  life: random.range(0.2, 0.45), maxLife: 0.45,
+                  color: '#ffe98a', size: random.range(1.5, 3),
+                });
+              }
             }
           }
         }
@@ -328,8 +431,14 @@
           continue;
         }
 
-        // A ship that reaches the rock rams the keep.
+        // A ship that reaches the rock rams the keep. A coolant crate is
+        // not a ship: it dissolves harmlessly at the rock, never a ram.
         if (keepDist < CFG.KEEP_RADIUS + e.radius * 0.55) {
+          if (e.kind === 'crate') {
+            burst(e.x, e.y, '#4de3ff', 8, 90);
+            state.enemies.splice(i, 1);
+            continue;
+          }
           events |= ramKeep(e, i);
           if (state.over) break;
         }
@@ -366,6 +475,9 @@
       EVENT_WAVE: EVENT_WAVE,
       EVENT_PICKUP: EVENT_PICKUP,
       EVENT_OVERHEAT: EVENT_OVERHEAT,
+      EVENT_BOSS: EVENT_BOSS,
+      EVENT_POWERUP: EVENT_POWERUP,
+      EVENT_SHIELD: EVENT_SHIELD,
     };
   }
 
@@ -379,5 +491,8 @@
     EVENT_WAVE: EVENT_WAVE,
     EVENT_PICKUP: EVENT_PICKUP,
     EVENT_OVERHEAT: EVENT_OVERHEAT,
+    EVENT_BOSS: EVENT_BOSS,
+    EVENT_POWERUP: EVENT_POWERUP,
+    EVENT_SHIELD: EVENT_SHIELD,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
